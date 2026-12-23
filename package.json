@@ -1,0 +1,23 @@
+{
+  "name": "pi-turnrelay",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Resume truncated Pi turns with progress checks and loop protection",
+  "license": "MIT",
+  "repository": "github:Eboytong/pi-turnrelay",
+  "keywords": [
+    "pi-package",
+    "pi-extension"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "pi": {
+    "extensions": [
+      "./index.js"
+    ]
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
