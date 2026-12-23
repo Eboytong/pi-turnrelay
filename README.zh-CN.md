@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-当模型达到输出长度上限（`stopReason=length`）时，这个 Pi 扩展会自动提示模型从中断处继续。
+当任意 Pi 支持的提供商报告模型达到输出长度上限（`stopReason=length`）时，这个扩展会自动提示模型根据现有对话继续。它通过 Pi 统一的提供商接口工作，适用于本地推理引擎、托管 API 和自定义提供商。
 
 **每次续写都会额外发起一次模型请求，可能产生费用。** 默认不限续写次数。按 **Esc** 可中止当前运行。
 
@@ -32,16 +32,16 @@ pi install git:github.com/Eboytong/pi-turnrelay
 
 首次检测到重复时，pi-turnrelay 会提示模型换一种方式继续。如果下一轮仍然重复，自动续写会暂停。
 
-### 通过 inferzero 使用 Muse Glimmer
+### 可选的思考内容恢复
 
-如果上一轮回复只包含思考内容，且这段内容在构建请求时被过滤，pi-turnrelay 仅在**同时满足以下条件**时尝试将未签名、未遮蔽的思考文本补回下一次请求。
+有些提供商会在构建下一次请求时过滤只包含思考内容的回复。作为可选优化，pi-turnrelay 在**同时满足以下条件**时可以尝试恢复这段文本。
 
 - 与上一轮处于同一会话，使用同一模型。
 - 提供商为 `inferzero`，HTTP(S) 服务地址使用回环主机（`localhost`、`127.0.0.1` 或 `[::1]`），路径为 `/v1`。
 - 模型为 Muse Glimmer（ID 为 `muse-glimmer` 或以 `muse-glimmer-` 开头），API 为 OpenAI Completions（`openai-completions`）。
 - 服务端能统计输入令牌数，且补回内容后，上下文窗口仍能容纳预留的输出。
 
-其他情况下，扩展只使用 Pi 原生对话历史和隐藏提示。
+目前，此功能仅支持本地 InferZero OpenAI Completions 端点与 Muse Glimmer 模型。通用续写不依赖此功能。其他提供商继续使用 Pi 原生对话历史和隐藏的续写提示。
 
 ## 限制
 
@@ -53,8 +53,8 @@ pi install git:github.com/Eboytong/pi-turnrelay
 
 ## 验证范围
 
-- 在 Windows、Pi 1.11.0、InferZero 与 Muse Glimmer 上实测，包括同时加载 Penro Loop 和 Live Compact。纯思考达到 32 个 token 后，第二次请求成功给出答案。长列表续写时出现过数字重复或间距变化，严格格式的结果需要复核。
 - 使用模拟流式接口验证了 Pi 的 OpenAI Chat Completions、Anthropic Messages 和 Google Generative AI 适配器。商业服务尚未实测。其他接入方式依赖 Pi 上报统一的截断状态。
+- 可选思考恢复功能在 Windows、Pi 1.11.0、InferZero 与 Muse Glimmer 上实测，包括同时加载 Penro Loop 和 Live Compact。纯思考达到 32 个 token 后，第二次请求成功给出答案。长列表续写时出现过数字重复或间距变化，严格格式的结果需要复核。
 - 每次续写都是独立的一轮。仅打印最后一轮的客户端可能省略较早的片段，可从会话记录或 Pi 的 JSON 事件流收集全部内容。
 
 ## 许可证
