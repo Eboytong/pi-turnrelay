@@ -1,13 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import turnRelay from "../index.js";
 import { createChain, limitFrom } from "../progress.js";
 
-function setup(provider = "inferzero", api = "openai-completions") {
+function setup(provider = "test-provider", api = "custom") {
   const handlers = {};
   const notices = [];
-  const model = { provider, api, id: "muse-glimmer-test", baseUrl: "http://127.0.0.1:8090/v1",
+  const model = { provider, api, id: "test-model",
     contextWindow: 4096, maxTokens: 512 };
   const ctx = {
     model, sessionManager: { getSessionId: () => "one" },
@@ -33,7 +32,7 @@ function setup(provider = "inferzero", api = "openai-completions") {
 }
 
 const text = [{ type: "text", text: "Incomplete sentence" }];
-const thought = [{ type: "thinking", thinking: "intermediate", thinkingSignature: "reasoning_content" }];
+const thought = [{ type: "thinking", thinking: "intermediate" }];
 
 for (const api of ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai", "custom"]) {
   test(api + " resumes normalized length exactly once", () => {
@@ -96,37 +95,4 @@ test("unlimited by default, opt-out and finite limits", () => {
   const once = createChain(limitFrom("1"));
   assert.equal(once("empty", ""), "empty");
   assert.equal(once("text", "more"), "limit");
-});
-
-test("restore one local plain block only when context and endpoint permit", async t => {
-  let tokens = 300;
-  let requests = 0;
-  const server = http.createServer((req, res) => {
-    requests++;
-    assert.equal(req.url, "/v1/chat/completions/input_tokens");
-    req.resume();
-    res.end(JSON.stringify({ input_tokens: tokens }));
-  });
-  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
-  const { ctx, end, settle, handlers } = setup();
-  ctx.model.baseUrl = "http://127.0.0.1:" + server.address().port + "/v1";
-  async function tryTransfer(content, change = () => {}) {
-    handlers.agent_settled();
-    const prompt = settle(end(content)).entries[0].content;
-    const payload = { model: ctx.model.id, messages: [{ role: "user", content: prompt }] };
-    change();
-    const result = await handlers.before_provider_request({ payload }, ctx);
-    assert.equal(await handlers.before_provider_request({ payload }, ctx), undefined);
-    assert.equal(payload.messages.length, 1);
-    return result;
-  }
-  assert.equal((await tryTransfer(thought)).messages[0].reasoning_content, "intermediate");
-  tokens = 4000;
-  assert.equal(await tryTransfer(thought), undefined);
-  assert.equal(await tryTransfer([{ ...thought[0], thinkingSignature: "signed" }]), undefined);
-  assert.equal(await tryTransfer(thought, () => handlers.session_tree()), undefined);
-  assert.equal(await tryTransfer(thought, () => { ctx.model.baseUrl = "https://example.org/v1"; }), undefined);
-  assert.equal(await tryTransfer(thought), undefined);
-  assert.equal(requests, 2);
 });

@@ -1,5 +1,4 @@
 import { createChain, limitFrom } from "./progress.js";
-import { localGlimmer, restore } from "./inherit.js";
 
 const prompts = {
   text: "Continue the original answer immediately after the last visible character. Check the last completed item and any partial word. Output only the missing remainder, preserving the requested format and stopping at the original endpoint. Do not repeat completed items or add a preamble.",
@@ -16,8 +15,7 @@ function identity(ctx) {
 function classify(message) {
   const text = message.content.filter(b => b.type === "text").map(b => b.text).join("").trim();
   if (text) return { kind: "text", value: text };
-  const thinking = message.content.filter(b => b.type === "thinking" && !b.redacted &&
-    (!b.thinkingSignature || ["reasoning_content", "reasoning", "reasoning_text"].includes(b.thinkingSignature)))
+  const thinking = message.content.filter(b => b.type === "thinking" && !b.redacted)
     .map(b => b.thinking).join("").trim();
   return { kind: thinking ? "thinking" : "empty", value: thinking };
 }
@@ -30,11 +28,10 @@ export default function turnRelay(pi) {
   const limit = limitFrom(process.env.PI_TURNRELAY_LIMIT);
   if (limit === 0) return;
   let candidate;
-  let pending;
   let next = createChain(limit);
 
   function reset() {
-    candidate = pending = undefined;
+    candidate = undefined;
     next = createChain(limit);
   }
 
@@ -44,7 +41,6 @@ export default function turnRelay(pi) {
 
   pi.on("turn_end", (event, ctx) => {
     const message = event.message;
-    pending = undefined;
     // Pi rejects incomplete tool calls and schedules its own recovery.
     if (event.outcome !== "completed" || message.role !== "assistant" ||
         message.stopReason !== "length" || event.toolResults.length ||
@@ -74,9 +70,6 @@ export default function turnRelay(pi) {
       return;
     }
     const prompt = prompts[action];
-    if (kind === "thinking" && localGlimmer(ctx.model)) {
-      pending = { ...turn, thinking: value, prompt };
-    }
     const notice = action === "correct" ? "changing approach" : "continuing truncated response";
     ctx.ui.notify("TurnRelay: " + notice, "info");
     return {
@@ -86,13 +79,5 @@ export default function turnRelay(pi) {
       }],
       continue: true,
     };
-  });
-
-  pi.on("before_provider_request", async (event, ctx) => {
-    const transfer = pending;
-    pending = undefined;
-    if (!transfer || identity(ctx) !== transfer.identity || ctx.signal?.aborted) return;
-    const result = await restore(event.payload, ctx.model, transfer, ctx.signal);
-    if (!ctx.signal?.aborted && identity(ctx) === transfer.identity) return result;
   });
 }
